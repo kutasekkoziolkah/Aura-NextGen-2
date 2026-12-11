@@ -81,7 +81,8 @@ class AgentPreferences(context: Context) {
                 if (AgentKind.AGY !in enabled) append(" --no-hub")
                 if (AgentKind.OPENCODE !in enabled) append(" --no-opencode")
                 if (AgentKind.CODEX !in enabled) append(" --no-codex")
-                if (AgentKind.OCTOMIND !in enabled) append(" --no-octomind")
+                // No --no-octomind: its endpoints are cheap (no process until a turn runs), and Settings → Agents →
+                // Octomind must be able to check status and install the binary before the user enables the agent.
             }
         }
     }

@@ -90,20 +90,31 @@ fun OctomindSettingsScreen(cardBg: androidx.compose.ui.graphics.Color) {
 
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cardBg).padding(16.dp)) {
             val st = status
+            val bridgeBlocked = message?.let {
+                it.contains("turned off", ignoreCase = true) || it.contains("no Octomind support", ignoreCase = true)
+            } == true
             val label = when {
+                bridgeBlocked -> "Restart the server first"
                 st?.installed == true -> "Installed" + (st.version?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
                 job?.running == true -> "Installing…"
                 st?.installable == true -> "Not installed"
                 else -> st?.error ?: "Checking the server…"
             }
             Text(label, fontWeight = FontWeight.Medium)
+            if (bridgeBlocked) {
+                Text(
+                    "The running bridge was started without Octomind endpoints. Restart the local server (or the remote bridge) and reopen this page.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             st?.binary?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            message?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+            if (!bridgeBlocked) message?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             job?.log?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
-                    enabled = !busy && job?.running != true,
+                    enabled = !busy && job?.running != true && !bridgeBlocked,
                     onClick = {
                         busy = true
                         scope.launch {
