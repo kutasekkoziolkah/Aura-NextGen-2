@@ -1817,6 +1817,7 @@ object JarvisController {
                 JarvisTasks.codexBackendOf(id) != null -> JarvisTasks.codexBackendOf(id)!!.selectModel(modelId)
                 else -> vm.codexBackend.switchModelOf(id, modelId).getOrThrow()
             }
+            AgentKind.OCTOMIND -> vm.octomindBackend.selectModel(modelId)
             AgentKind.API_KEY -> when {
                 id == JarvisPreferences.currentChatId.value && JarvisPreferences.currentChatAgent.value == AgentKind.API_KEY.name -> jarvisDirectApi.selectModel(modelId)
                 vm.currentConversation.value?.id == id -> vm.directApiBackend.selectModel(modelId)
