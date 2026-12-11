@@ -112,6 +112,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
         AgentKind.AGY -> "Antigravity"
         AgentKind.OPENCODE -> "OpenCode"
         AgentKind.CODEX -> "Codex"
+        AgentKind.OCTOMIND -> "Octomind"
         AgentKind.API_KEY -> "API Key"
         null -> "the agent"
     }
@@ -140,6 +141,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             AgentKind.AGY.name to "Antigravity",
                             AgentKind.OPENCODE.name to "OpenCode",
                             AgentKind.CODEX.name to "Codex",
+                            AgentKind.OCTOMIND.name to "Octomind",
                             AgentKind.API_KEY.name to "API Key"
                         ),
                         agentName
@@ -153,6 +155,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         AgentKind.CLAUDE -> vm.claudeBackend.availableModels
                         AgentKind.OPENCODE -> vm.openCodeBackend.availableModels
                         AgentKind.CODEX -> vm.codexBackend.availableModels
+                        AgentKind.OCTOMIND -> vm.octomindBackend.availableModels
                         AgentKind.API_KEY -> vm.directApiBackend.availableModels
                         else -> vm.agyBackend.enabledModels
                     }).collectAsState()
@@ -258,20 +261,21 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                     AgentKind.OPENCODE -> reloadOpenCodeMcp()
                                     AgentKind.CODEX -> reloadCodexMcp()
                                     AgentKind.AGY -> vm.loadMcpServers()
+                                    AgentKind.OCTOMIND -> Unit
                                     AgentKind.API_KEY -> Unit
                                 }
                             }
                             val mcpState = when (agent) {
                                 AgentKind.CLAUDE -> claudeServers.firstOrNull { it.name == name }?.status
                                 AgentKind.AGY -> agyServers.firstOrNull { it.name == name }?.status
-                                AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.API_KEY -> null
+                                AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.OCTOMIND, AgentKind.API_KEY -> null
                             }
                             val mcpAdded = when (agent) {
                                 AgentKind.CLAUDE -> claudeServers.any { it.name == name }
                                 AgentKind.OPENCODE -> name in openCodeServers
                                 AgentKind.CODEX -> name in codexServers
                                 AgentKind.AGY -> agyServers.any { it.name == name }
-                                AgentKind.API_KEY -> true
+                                AgentKind.OCTOMIND, AgentKind.API_KEY -> true
                             }
                             JStep(
                                 "1. Add the Jarvis MCP server",
@@ -303,7 +307,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                         if (mcpAdded) vm.loadMcpServers()
                                         else vm.saveMcpServer(McpServerSpec(serverName = name, serverUrl = url, headers = headers))
                                     }
-                                    AgentKind.API_KEY -> Unit
+                                    AgentKind.OCTOMIND, AgentKind.API_KEY -> Unit
                                 }
                             }
                         }

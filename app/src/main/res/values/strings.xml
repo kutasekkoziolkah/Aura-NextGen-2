@@ -74,6 +74,8 @@
     <string name="pick_agent_intelligent_desc">Plans and solves tasks step by step</string>
     <string name="pick_agent_free_name">Aura Free</string>
     <string name="pick_agent_free_desc">Free and open-source, 200+ providers</string>
+    <string name="pick_agent_octomind_name">Octomind</string>
+    <string name="pick_agent_octomind_desc">Open-source harness with guardrails as code</string>
     <string name="pick_agent_apikey_name">API key</string>
     <string name="pick_agent_apikey_desc">Use your own key with any provider</string>
     <string name="pick_agents_state_selected">selected</string>

@@ -274,6 +274,22 @@ fun apiKeyStatusEntry(
     )
 }
 
+/** Octomind's status dot in the agent picker, with an install action when the binary is missing. */
+fun octomindStatusEntry(
+    state: com.example.gemini.data.agent.octomind.OctomindState,
+    onSetup: () -> Unit
+): AgentStatusEntry = AgentStatusEntry(
+    agent = AgentKind.OCTOMIND,
+    label = state.label,
+    color = if (state == com.example.gemini.data.agent.octomind.OctomindState.READY) ClaudeStatus.READY.dotColor
+        else SystemStatus.UNAUTHENTICATED.dotColor,
+    detail = if (state == com.example.gemini.data.agent.octomind.OctomindState.READY)
+        "Runs on the bridge with guardrails as code" else "Install from the Octomind GitHub release",
+    action = AgentStatusAction(if (state == com.example.gemini.data.agent.octomind.OctomindState.READY) "Settings" else "Install", onSetup),
+    pending = state == com.example.gemini.data.agent.octomind.OctomindState.CHECKING,
+    isReady = state == com.example.gemini.data.agent.octomind.OctomindState.READY
+)
+
 fun claudePlanLabel(raw: String): String = when (raw.lowercase()) {
     "pro" -> "Pro"
     "max" -> "Max"
@@ -332,6 +348,7 @@ fun AgentMark(agent: AgentKind, modifier: Modifier = Modifier, size: Dp = 32.dp,
                 AgentKind.CLAUDE -> Text("✻", color = accent, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.5f).sp)
                 AgentKind.OPENCODE -> Text("</>", color = accent, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.3f).sp, maxLines = 1)
                 AgentKind.CODEX -> Text(">_", color = accent, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.36f).sp, maxLines = 1)
+                AgentKind.OCTOMIND -> Text("8", color = accent, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.46f).sp, maxLines = 1)
                 AgentKind.API_KEY -> Icon(Icons.Outlined.Key, null, tint = accent, modifier = Modifier.size(size * 0.52f))
             }
         }
@@ -416,9 +433,10 @@ fun AgentStatusIndicator(
     val claude = entries.find { it.agent == AgentKind.CLAUDE }
     val openCode = entries.find { it.agent == AgentKind.OPENCODE }
     val codex = entries.find { it.agent == AgentKind.CODEX }
+    val octomind = entries.find { it.agent == AgentKind.OCTOMIND }
     val apiKey = entries.find { it.agent == AgentKind.API_KEY }
     // one slice per enabled agent
-    val colors = listOfNotNull(agy, claude, openCode, codex, apiKey).map { it.color }
+    val colors = listOfNotNull(agy, claude, openCode, codex, octomind, apiKey).map { it.color }
     Box(
         modifier = modifier.size(36.dp).clip(CircleShape).clickable { open = true },
         contentAlignment = Alignment.Center

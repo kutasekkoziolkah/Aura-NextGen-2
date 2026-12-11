@@ -181,9 +181,10 @@ fun ChatScreen(
     val isClaudeChat = currentConv?.agent == com.example.gemini.domain.model.AgentKind.CLAUDE
     val isOpenCodeChat = currentConv?.agent == com.example.gemini.domain.model.AgentKind.OPENCODE
     val isCodexChat = currentConv?.agent == com.example.gemini.domain.model.AgentKind.CODEX
+    val isOctomindChat = currentConv?.agent == com.example.gemini.domain.model.AgentKind.OCTOMIND
     val isApiKeyChat = currentConv?.agent == com.example.gemini.domain.model.AgentKind.API_KEY
     /** The chat on screen is Antigravity's (its hub, bridge banners and sign-in apply). */
-    val isAgyChat = !isClaudeChat && !isOpenCodeChat && !isCodexChat && !isApiKeyChat
+    val isAgyChat = !isClaudeChat && !isOpenCodeChat && !isCodexChat && !isOctomindChat && !isApiKeyChat
     val openCodeBackend = viewModel.openCodeBackend
     val openCodePending by openCodeBackend.pendingPermissions.collectAsState()
     val openCodeState by openCodeBackend.state.collectAsState()
@@ -202,6 +203,7 @@ fun ChatScreen(
     val codexBackend = viewModel.codexBackend
     val codexPending by codexBackend.pendingApprovals.collectAsState()
     val codexState by codexBackend.state.collectAsState()
+    val octomindState by viewModel.octomindBackend.state.collectAsState()
     val codexStatus by codexBackend.status.collectAsState()
     val codexAccount by codexBackend.account.collectAsState()
     val codexModelsError by codexBackend.modelsError.collectAsState()
@@ -209,6 +211,7 @@ fun ChatScreen(
     var openCodexSettings by remember { mutableStateOf(false) }
     // the Codex page Settings opens on (Server & install for the Install button, Account for Sign in, MCP for /mcp)
     var codexSettingsPage by remember { mutableStateOf<com.example.gemini.ui.codex.CodexSettingsPage?>(null) }
+    var openOctomindSettings by remember { mutableStateOf(false) }
     val directApiBackend = viewModel.directApiBackend
     val directApiConfigured by directApiBackend.prefs.configuredProviderIds.collectAsState()
     val directApiProviders by directApiBackend.prefs.providers.collectAsState()
@@ -741,7 +744,13 @@ fun ChatScreen(
             }
         )
     } else null
-    val agentEntries = listOfNotNull(agyEntry, claudeEntry, openCodeEntry, codexEntry, apiKeyEntry)
+    val octomindEntry = if (com.example.gemini.domain.model.AgentKind.OCTOMIND in enabledAgents) {
+        com.example.gemini.ui.agents.octomindStatusEntry(
+            state = octomindState,
+            onSetup = { openOctomindSettings = true; showSettingsDialog = true }
+        )
+    } else null
+    val agentEntries = listOfNotNull(agyEntry, claudeEntry, openCodeEntry, octomindEntry, apiKeyEntry)
 
     // Codex's "/" commands that open a screen of the app instead of going to Codex
     val handleCodexCommand: (com.example.gemini.data.agent.codex.CodexChatBackend.AppCommand) -> Unit = { cmd ->
@@ -1003,6 +1012,7 @@ fun ChatScreen(
         showArtifactsDrawer = false
         openOpenCodeSettings = false
         openCodexSettings = false
+        openOctomindSettings = false
         openApiKeySettings = false
         claudeSettingsPage = null
         showNetworkInspectorDialog = false
@@ -4017,6 +4027,7 @@ fun ChatScreen(
             initialSection = requestedSettingsSection
                 ?: if (openOpenCodeSettings) com.example.gemini.ui.settings.SettingsSection.OPENCODE
                 else if (openCodexSettings) com.example.gemini.ui.settings.SettingsSection.CODEX
+                else if (openOctomindSettings) com.example.gemini.ui.settings.SettingsSection.OCTOMIND
                 else if (openApiKeySettings) com.example.gemini.ui.settings.SettingsSection.API_KEY
                 else null,
             enabledAgents = enabledAgents,

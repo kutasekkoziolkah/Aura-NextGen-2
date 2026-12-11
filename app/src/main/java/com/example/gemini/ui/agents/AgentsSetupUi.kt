@@ -171,6 +171,12 @@ private val VISIBLE_AGENT_OPTIONS = listOf(
         icon = Icons.Outlined.Code
     ),
     AgentCardOption(
+        agent = AgentKind.OCTOMIND,
+        nameRes = R.string.pick_agent_octomind_name,
+        descRes = R.string.pick_agent_octomind_desc,
+        icon = Icons.Outlined.Code
+    ),
+    AgentCardOption(
         agent = AgentKind.API_KEY,
         nameRes = R.string.pick_agent_apikey_name,
         descRes = R.string.pick_agent_apikey_desc,

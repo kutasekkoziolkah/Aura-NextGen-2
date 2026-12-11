@@ -27,6 +27,7 @@ class PickAgentsAndOnboardingTest {
         assertEquals("Expert", AgentKind.AGY.label())
         assertEquals("Intelligent", AgentKind.CODEX.label())
         assertEquals("Aura Free", AgentKind.OPENCODE.label())
+        assertEquals("Octomind", AgentKind.OCTOMIND.label())
         assertEquals("API key", AgentKind.API_KEY.label())
     }
 }

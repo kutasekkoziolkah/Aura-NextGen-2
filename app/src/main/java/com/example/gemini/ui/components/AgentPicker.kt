@@ -40,11 +40,15 @@ val CodexAccent = Color(0xFF8B5CF6)
 /** API Key's color across the app. */
 val DirectApiAccent = Color(0xFFEA580C)
 
+/** Octomind's color across the app. */
+val OctomindAccent = Color(0xFFF59E0B)
+
 fun AgentKind.label(): String = when (this) {
     AgentKind.AGY -> "Expert"
     AgentKind.CLAUDE -> "Claude"
     AgentKind.OPENCODE -> "Aura Free"
     AgentKind.CODEX -> "Intelligent"
+    AgentKind.OCTOMIND -> "Octomind"
     AgentKind.API_KEY -> "API key"
 }
 
@@ -53,6 +57,7 @@ fun AgentKind.accent(): Color = when (this) {
     AgentKind.CLAUDE -> ClaudeAccent
     AgentKind.OPENCODE -> OpenCodeAccent
     AgentKind.CODEX -> CodexAccent
+    AgentKind.OCTOMIND -> OctomindAccent
     AgentKind.API_KEY -> DirectApiAccent
 }
 

@@ -43,6 +43,7 @@ object JarvisDriver {
                 vm.openCodeBackend.conversations.value.any { it.id == id && it.isRunning }
             AgentKind.CODEX -> codex[id]?.isCurrentChatActivelyRunning?.value == true ||
                 vm.codexBackend.conversations.value.any { it.id == id && it.isRunning }
+            AgentKind.OCTOMIND -> onScreen(id) && vm.octomindBackend.isStreaming.value
             AgentKind.API_KEY -> directApi[id]?.isStreaming?.value == true ||
                 (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.API_KEY && vm.directApiBackend.isStreaming.value)
             AgentKind.AGY -> {
@@ -59,6 +60,7 @@ object JarvisDriver {
             AgentKind.CLAUDE -> claude.getOrPut(id) { newClaude().also { it.selectConversation(id) } }
             AgentKind.OPENCODE -> openCode.getOrPut(id) { newOpenCode().also { it.selectConversation(id) } }
             AgentKind.CODEX -> codex.getOrPut(id) { newCodex().also { it.selectConversation(id) } }
+            AgentKind.OCTOMIND -> Unit // Octomind chats live in the app-wide backend; no per-chat copy needed
             AgentKind.API_KEY -> directApi.getOrPut(id) { newDirectApi().also { it.selectConversation(id) } }
             AgentKind.AGY -> Unit
         }
@@ -133,6 +135,7 @@ object JarvisDriver {
                 if (fresh) delay(900) else if (b.currentConversation.value?.id != id) { b.selectConversation(id); delay(900) }
                 b.sendMessage(text)
             }
+            AgentKind.OCTOMIND -> vm.octomindBackend.sendMessage(text)
             AgentKind.API_KEY -> if (screenFree) vm.directApiBackend.sendMessage(text) else {
                 val fresh = !directApi.containsKey(id)
                 val b = directApi.getOrPut(id) { newDirectApi().also { it.selectConversation(id) } }
@@ -156,6 +159,7 @@ object JarvisDriver {
             }
             AgentKind.OPENCODE -> (openCode[id] ?: vm.openCodeBackend).interrupt(id)
             AgentKind.CODEX -> (codex[id] ?: vm.codexBackend).interrupt(id)
+            AgentKind.OCTOMIND -> vm.octomindBackend.stopStreaming()
             AgentKind.API_KEY -> (directApi[id] ?: vm.directApiBackend).stopStreaming()
             AgentKind.AGY -> hub.cancelCascadeInvocation(id)
         }
@@ -166,6 +170,7 @@ object JarvisDriver {
         AgentKind.CLAUDE -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CLAUDE) vm.claudeBackend.messages.value else claude[id]?.messages?.value
         AgentKind.OPENCODE -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.OPENCODE) vm.openCodeBackend.messages.value else openCode[id]?.messages?.value
         AgentKind.CODEX -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CODEX) vm.codexBackend.messages.value else codex[id]?.messages?.value
+        AgentKind.OCTOMIND -> if (onScreen(id)) vm.octomindBackend.messages.value else null
         AgentKind.API_KEY -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.API_KEY) vm.directApiBackend.messages.value else directApi[id]?.messages?.value
         AgentKind.AGY -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.AGY) vm.messages.value else null
     }

@@ -6,5 +6,6 @@ enum class AgentKind {
     CLAUDE,
     OPENCODE,
     CODEX,
+    OCTOMIND,
     API_KEY
 }

@@ -166,12 +166,14 @@ fun AttachmentSelectorBottomSheet(
                     com.example.gemini.domain.model.AgentKind.AGY -> "Expert"
                     com.example.gemini.domain.model.AgentKind.CODEX -> "Intelligent"
                     com.example.gemini.domain.model.AgentKind.OPENCODE -> "Aura Free Models"
+                    com.example.gemini.domain.model.AgentKind.OCTOMIND -> "Octomind"
                     com.example.gemini.domain.model.AgentKind.CLAUDE -> "Deep Mode"
                     com.example.gemini.domain.model.AgentKind.API_KEY -> "API Key"
                 }
                 val tierSubtitle = when (agentKind) {
                     com.example.gemini.domain.model.AgentKind.AGY -> "Deep reasoning & autonomous coding"
                     com.example.gemini.domain.model.AgentKind.CODEX -> "Precision logic & verification"
+                    com.example.gemini.domain.model.AgentKind.OCTOMIND -> "Open-source harness, any model"
                     com.example.gemini.domain.model.AgentKind.OPENCODE -> "Free cloud & everyday coding"
                     com.example.gemini.domain.model.AgentKind.CLAUDE -> "Deep architectural reasoning"
                     com.example.gemini.domain.model.AgentKind.API_KEY -> "Direct OpenAI, Anthropic, Grok & Gemini keys"
@@ -261,6 +263,7 @@ fun AttachmentSelectorBottomSheet(
                                     Triple(com.example.gemini.domain.model.AgentKind.AGY, "Expert", "Deep reasoning & full autonomy"),
                                     Triple(com.example.gemini.domain.model.AgentKind.CODEX, "Intelligent", "Precision coding & structured analysis"),
                                     Triple(com.example.gemini.domain.model.AgentKind.OPENCODE, "Aura Free Models", "Free cloud & everyday coding"),
+                                    Triple(com.example.gemini.domain.model.AgentKind.OCTOMIND, "Octomind", "Open-source harness with guardrails as code"),
                                     Triple(com.example.gemini.domain.model.AgentKind.API_KEY, "API Key", "Direct keys for OpenAI, Grok, Claude & Gemini")
                                 )
                                 tiers.forEach { (kind, name, desc) ->

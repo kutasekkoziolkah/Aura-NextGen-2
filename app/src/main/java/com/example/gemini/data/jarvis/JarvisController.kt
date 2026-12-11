@@ -572,6 +572,7 @@ object JarvisController {
         AgentKind.AGY -> "Antigravity"
         AgentKind.OPENCODE -> "OpenCode"
         AgentKind.CODEX -> "Codex"
+        AgentKind.OCTOMIND -> "Octomind"
         AgentKind.API_KEY -> "API Key"
         null -> "the agent"
     }
@@ -1580,6 +1581,7 @@ object JarvisController {
                 AgentKind.AGY -> sendAgy(prompt)
                 AgentKind.OPENCODE -> sendOpenCode(prompt)
                 AgentKind.CODEX -> sendCodex(prompt)
+                AgentKind.OCTOMIND -> vm.octomindBackend.sendMessage(prompt)
                 AgentKind.API_KEY -> sendDirectApi(prompt)
             }
         } catch (e: Exception) {
@@ -1845,6 +1847,7 @@ object JarvisController {
             AgentKind.AGY -> hub.cancelCascadeInvocation(id).fold({ "Stopped." }, { "Could not stop: ${it.message}" })
             AgentKind.OPENCODE -> vm.openCodeBackend.interrupt(id).fold({ "Stopped." }, { "Could not stop: ${it.message}" })
             AgentKind.CODEX -> vm.codexBackend.interrupt(id).fold({ "Stopped." }, { "Could not stop: ${it.message}" })
+            AgentKind.OCTOMIND -> { vm.octomindBackend.stopStreaming(); "Stopped." }
             AgentKind.API_KEY -> {
                 if (id == JarvisPreferences.currentChatId.value && JarvisPreferences.currentChatAgent.value == AgentKind.API_KEY.name) {
                     jarvisDirectApi.stopStreaming()
@@ -1869,6 +1872,7 @@ object JarvisController {
                 AgentKind.CLAUDE -> vm.claudeBackend.loadMessages(id)
                 AgentKind.OPENCODE -> vm.openCodeBackend.loadMessages(id)
                 AgentKind.CODEX -> vm.codexBackend.loadMessages(id)
+                AgentKind.OCTOMIND -> vm.octomindBackend.loadMessages(id)
                 AgentKind.API_KEY -> vm.directApiBackend.loadMessages(id)
                 AgentKind.AGY -> {
                     val steps = hub.getCascadeTrajectorySteps(id).getOrNull().orEmpty()
@@ -1878,7 +1882,7 @@ object JarvisController {
         }.getOrDefault(emptyList())
         knownAgentOf(id)?.let { return load(it) }
         // in no list yet (just created, list not refreshed): try every agent instead of guessing one
-        for (a in listOf(AgentKind.CLAUDE, AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.API_KEY, AgentKind.AGY)) load(a).takeIf { it.isNotEmpty() }?.let { return it }
+        for (a in listOf(AgentKind.CLAUDE, AgentKind.OPENCODE, AgentKind.CODEX, AgentKind.OCTOMIND, AgentKind.API_KEY, AgentKind.AGY)) load(a).takeIf { it.isNotEmpty() }?.let { return it }
         return emptyList()
     }
 
@@ -2283,7 +2287,7 @@ object JarvisController {
             AgentKind.CLAUDE -> claudePerms(vm.claudeBackend, "screen")
             AgentKind.OPENCODE -> openCodePerms(vm.openCodeBackend, "screen")
             AgentKind.CODEX -> codexPerms(vm.codexBackend, "screen")
-            AgentKind.API_KEY -> emptyList()
+            AgentKind.OCTOMIND, AgentKind.API_KEY -> emptyList()
             else -> agyPerms()
         }
         // the chat on screen counts as a task's (or a Jarvis text chat's) when it is one

@@ -805,6 +805,7 @@ object JarvisMcp {
         "agy", "antigravity" -> AgentKind.AGY
         "opencode" -> AgentKind.OPENCODE
         "codex" -> AgentKind.CODEX
+        "octomind", "octo" -> AgentKind.OCTOMIND
         "api_key", "apikey", "api" -> AgentKind.API_KEY
         else -> vm.newChatAgent.value.takeIf { it in vm.enabledAgents.value } ?: vm.enabledAgents.value.firstOrNull() ?: AgentKind.CLAUDE
     }
@@ -829,7 +830,7 @@ object JarvisMcp {
         return if (owner != caller) "That chat is a task of ${JarvisManagers.nameOf(owner)}: only that Jarvis chat directs it." else null
     }
 
-    private fun agentName(agent: AgentKind) = when (agent) { AgentKind.CLAUDE -> "Claude Code"; AgentKind.OPENCODE -> "OpenCode"; AgentKind.CODEX -> "Codex"; AgentKind.API_KEY -> "API Key"; AgentKind.AGY -> "Antigravity" }
+    private fun agentName(agent: AgentKind) = when (agent) { AgentKind.CLAUDE -> "Claude Code"; AgentKind.OPENCODE -> "OpenCode"; AgentKind.CODEX -> "Codex"; AgentKind.OCTOMIND -> "Octomind"; AgentKind.API_KEY -> "API Key"; AgentKind.AGY -> "Antigravity" }
 
     /** Hidden in front of every task's goal: how a sub-agent of Jarvis works and reports, and its team's role. */
     private fun subAgentBrief(team: JarvisManagers.Team?): String = buildString {
@@ -1322,6 +1323,7 @@ object JarvisMcp {
         AgentKind.CLAUDE -> vm.claudeBackend.availableModels.value
         AgentKind.OPENCODE -> vm.openCodeBackend.availableModels.value
         AgentKind.CODEX -> vm.codexBackend.availableModels.value
+        AgentKind.OCTOMIND -> vm.octomindBackend.availableModels.value
         AgentKind.API_KEY -> vm.directApiBackend.availableModels.value
         AgentKind.AGY -> vm.agyBackend.enabledModels.value
     }
@@ -1345,6 +1347,7 @@ object JarvisMcp {
             if (which == "all" || which == "agy") section("antigravity", AgentKind.AGY, vm.agyBackend.selectedModelId.value)
             if ((which == "all" || which == "opencode") && AgentKind.OPENCODE in vm.enabledAgents.value) section("opencode", AgentKind.OPENCODE, vm.openCodeBackend.selectedModelId.value)
             if ((which == "all" || which == "codex") && AgentKind.CODEX in vm.enabledAgents.value) section("codex", AgentKind.CODEX, vm.codexBackend.selectedModelId.value)
+            if ((which == "all" || which == "octomind") && AgentKind.OCTOMIND in vm.enabledAgents.value) section("octomind", AgentKind.OCTOMIND, vm.octomindBackend.selectedModelId.value.ifBlank { "auto" })
             if ((which == "all" || which == "api_key" || which == "apikey") && AgentKind.API_KEY in vm.enabledAgents.value) section("api_key", AgentKind.API_KEY, vm.directApiBackend.selectedModelId.value)
             put("jarvis_chat_model", JarvisPreferences.modelId.value.ifBlank { "default" })
         })

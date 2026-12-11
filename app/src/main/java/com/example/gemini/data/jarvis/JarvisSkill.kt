@@ -402,6 +402,7 @@ description: Use when a message comes from the Aura AI Jarvis voice mode (hands-
         AgentKind.AGY -> "~/.gemini/antigravity/skills/$SKILL_NAME"
         AgentKind.OPENCODE -> "~/.config/opencode/skills/$SKILL_NAME"
         AgentKind.CODEX -> "~/.codex/skills/$SKILL_NAME"
+        AgentKind.OCTOMIND -> "~/.agents/skills/$SKILL_NAME"
         AgentKind.API_KEY -> "~/.auraai/skills/$SKILL_NAME"
     }
 

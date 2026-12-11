@@ -118,6 +118,7 @@ fun JarvisPanel(onTalk: () -> Unit, onNoticeAction: (String) -> Unit) {
                             "CLAUDE" -> "Ready · runs on Claude Code"
                             "OPENCODE" -> "Ready · runs on OpenCode"
                             "CODEX" -> "Ready · runs on Codex"
+                            "OCTOMIND" -> "Ready · runs on Octomind"
                             "API_KEY" -> "Ready · runs on API Key"
                             else -> "No agent picked: Settings → Jarvis → Agent"
                         }

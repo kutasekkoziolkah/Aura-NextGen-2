@@ -105,6 +105,8 @@ enum class SettingsSection(val title: String, val subtitle: String) {
     OPENCODE_PAGE("Aura Free", "Free models, providers, MCP & approvals"),
     CODEX("Intelligent", "Account, permissions, MCP, server & install"),
     CODEX_PAGE("Intelligent", "Account, permissions, MCP, server & install"),
+    OCTOMIND("Octomind", "Install, models & agent options"),
+    OCTOMIND_PAGE("Octomind", "Install, models & agent options"),
     API_KEY("API key", "Use your own key with any provider"),
     CAPABILITIES("Capabilities", "Memory, Plan-First Web, Universal MCP, Skills & Plugins"),
     CONNECTORS("Connectors", "Tools, Automation, GitHub, Location, Calendar & MCP"),
@@ -170,6 +172,7 @@ enum class SettingsSection(val title: String, val subtitle: String) {
         CLAUDE_PAGE -> CLAUDE
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX
+        OCTOMIND_PAGE -> OCTOMIND
         TERMUX_API, X11_DESKTOP -> TERMUX_SUPPORT
         REA_GROUPS -> REA
         GLOBAL_CONTEXT, AGENT_MEMORY -> AGENTS
@@ -731,6 +734,8 @@ fun SettingsDialog(
                             onOpenClaudeCode = { nav.push(SettingsSection.CLAUDE) }
                         )
                     }
+                    SettingsSection.OCTOMIND -> com.example.gemini.ui.octomind.OctomindSettingsScreen(cardBg = cardBg)
+                    SettingsSection.OCTOMIND_PAGE -> com.example.gemini.ui.octomind.OctomindSettingsScreen(cardBg = cardBg)
                     SettingsSection.CODEX_PAGE -> if (codex != null) {
                         com.example.gemini.ui.codex.CodexSettingsScreen(
                             codex, codexPage,
@@ -867,6 +872,7 @@ private fun MainSettingsMenu(
     val openCodeState = openCode?.state?.collectAsState()?.value
     val codexOn = com.example.gemini.domain.model.AgentKind.CODEX in enabledAgents
     val codexState = codex?.state?.collectAsState()?.value
+    val octomindOn = com.example.gemini.domain.model.AgentKind.OCTOMIND in enabledAgents
     val directApiOn = com.example.gemini.domain.model.AgentKind.API_KEY in enabledAgents
     val directApiConfigured = directApi?.prefs?.configuredProviderIds?.collectAsState()?.value.orEmpty()
     val c = com.example.gemini.theme.AppColors
@@ -938,6 +944,7 @@ private fun MainSettingsMenu(
                     if (openCode != null && openCodeOn) row(SettingsSection.OPENCODE, Icons.Outlined.Bolt, com.example.gemini.ui.components.OpenCodeAccent, openCodeState?.label,
                         if (openCodeState == com.example.gemini.data.agent.opencode.OpenCodeState.READY) QuotaGreen else c.warning) else null,
                     if (claude != null && claudeOn) row(SettingsSection.CLAUDE, Icons.Outlined.AutoAwesome, ClaudeAccent, claudeValue, claudeColor) else null,
+                    if (octomindOn) row(SettingsSection.OCTOMIND, Icons.Outlined.Code, com.example.gemini.ui.components.OctomindAccent, "Install & models") else null,
                     if (directApi != null && directApiOn) row(
                         SettingsSection.API_KEY,
                         Icons.Outlined.VpnKey,

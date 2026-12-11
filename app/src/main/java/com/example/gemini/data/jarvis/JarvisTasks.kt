@@ -238,6 +238,19 @@ object JarvisTasks {
                 }
                 id
             }
+            AgentKind.OCTOMIND -> {
+                projectPath?.let { vm.octomindBackend.setWorkspaceOfNewChat(it) }
+                vm.octomindBackend.startNewChat()
+                delay(150)
+                val id = vm.octomindBackend.currentConversation.value?.id ?: error("Could not create the chat")
+                modelId?.takeIf { it.isNotBlank() }?.let { vm.octomindBackend.selectModel(it) }
+                vm.octomindBackend.sendMessage(prompt)
+                attachedAt[id] = System.currentTimeMillis()
+                if (!title.isNullOrBlank()) {
+                    scope.launch { delay(4000); runCatching { vm.octomindBackend.renameConversation(id, title.trim().take(60)) } }
+                }
+                id
+            }
             AgentKind.API_KEY -> {
                 if (!vm.directApiPrefs.hasAnyConfiguredKey()) error("No API key is configured. Add one in Settings → API Keys.")
                 val b = newDirectApiBackend()
@@ -343,6 +356,7 @@ object JarvisTasks {
                     b.sendMessage(outgoing)
                 }
             }
+            AgentKind.OCTOMIND -> vm.octomindBackend.sendMessage(outgoing)
             AgentKind.API_KEY -> {
                 if (vm.currentConversation.value?.id == t.id) {
                     vm.directApiBackend.sendMessage(outgoing)
@@ -370,6 +384,7 @@ object JarvisTasks {
             AgentKind.AGY -> hub.cancelCascadeInvocation(t.id).onFailure { return "Could not stop: ${it.message}" }
             AgentKind.OPENCODE -> (openCodeBackends[t.id] ?: vm.openCodeBackend).interrupt(t.id).onFailure { return "Could not stop: ${it.message}" }
             AgentKind.CODEX -> (codexBackends[t.id] ?: vm.codexBackend).interrupt(t.id).onFailure { return "Could not stop: ${it.message}" }
+            AgentKind.OCTOMIND -> vm.octomindBackend.stopStreaming()
             AgentKind.API_KEY -> (directApiBackends[t.id] ?: vm.directApiBackend).stopStreaming()
         }
         if (!quiet) put(t.copy(state = State.STOPPED, updatedAt = System.currentTimeMillis(), note = "Stopped", reported = true))
@@ -406,6 +421,8 @@ object JarvisTasks {
             AgentKind.CLAUDE -> claudeBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.OPENCODE -> openCodeBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.CODEX -> codexBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
+            AgentKind.OCTOMIND -> runCatching { vm.octomindBackend.loadMessages(t.id) }.getOrDefault(emptyList())
+                .takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.API_KEY -> directApiBackends[t.id]?.messages?.value?.takeIf { it.isNotEmpty() } ?: runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
             AgentKind.AGY -> runCatching { JarvisController.readChat(t.id) }.getOrDefault(emptyList())
         }
@@ -507,6 +524,7 @@ object JarvisTasks {
         AgentKind.CODEX -> codexBackends[t.id]?.isCurrentChatActivelyRunning?.value == true ||
             (vm.currentConversation.value?.id == t.id && vm.codexBackend.isCurrentChatActivelyRunning.value) ||
             vm.codexBackend.conversations.value.any { it.id == t.id && it.isRunning }
+        AgentKind.OCTOMIND -> vm.currentConversation.value?.id == t.id && vm.octomindBackend.isStreaming.value
         AgentKind.API_KEY -> directApiBackends[t.id]?.isStreaming?.value == true ||
             (vm.currentConversation.value?.id == t.id && vm.directApiBackend.isStreaming.value)
     }
@@ -582,6 +600,13 @@ object JarvisTasks {
                 error = b.conversationError.value ?: last?.takeIf { !running && it.role == MessageRole.ASSISTANT && it.content.contains("<!-- error -->") }
                     ?.let { m -> Regex("\"userMessage\":\"((?:[^\"\\\\]|\\\\.)*)\"").find(m.content)?.groupValues?.get(1) ?: "Codex failed" }
                 sig = "${msgs.size}:${last?.content?.length}:${last?.toolCalls?.size}:${last?.toolCalls?.lastOrNull()?.status}"
+            }
+            AgentKind.OCTOMIND -> {
+                running = vm.currentConversation.value?.id == t.id && vm.octomindBackend.isStreaming.value
+                val msgs = vm.octomindBackend.messages.value
+                val last = msgs.lastOrNull()
+                error = vm.octomindBackend.conversationError.value
+                sig = "${msgs.size}:${last?.content?.length}"
             }
             AgentKind.API_KEY -> {
                 val b = ensureDirectApiBackend(t.id)

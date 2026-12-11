@@ -26,6 +26,7 @@ import (
 	"gemini-server/pkg/handlers"
 	"gemini-server/pkg/hub"
 	"gemini-server/pkg/memory"
+	"gemini-server/pkg/octomind"
 	"gemini-server/pkg/opencode"
 	"gemini-server/pkg/plugins"
 	"gemini-server/pkg/runlog"
@@ -56,6 +57,8 @@ Flags:
   --no-claude               Disable Claude Code (no /api/claude endpoints, never runs the claude CLI)
   --no-opencode             Disable OpenCode (no /api/opencode endpoints, never runs the opencode CLI)
   --no-codex                Disable Codex (no /api/codex endpoints, never runs the codex CLI)
+  --no-octomind             Disable Octomind (no /api/octomind endpoints, never runs the octomind CLI)
+  --octomind-bin <path>     Custom path to the Octomind binary (default: ~/.local/bin/octomind)
   -d, --dir <path>          Custom workspace directory
   -h, --help                Show help documentation`)
 }
@@ -142,6 +145,8 @@ func main() {
 	var noOpenCode bool
 	var customCodexBin string
 	var noCodex bool
+	var customOctomindBin string
+	var noOctomind bool
 	var forceStart bool
 	var skipHub bool
 	var cliToken string
@@ -200,6 +205,15 @@ func main() {
 			}
 		case arg == "--no-codex":
 			noCodex = true
+		case strings.HasPrefix(arg, "--octomind-bin="):
+			customOctomindBin = strings.TrimPrefix(arg, "--octomind-bin=")
+		case arg == "--octomind-bin":
+			if i+1 < len(os.Args) {
+				customOctomindBin = os.Args[i+1]
+				i++
+			}
+		case arg == "--no-octomind":
+			noOctomind = true
 		case strings.HasPrefix(arg, "--port="):
 			cfg.Port = strings.TrimPrefix(arg, "--port=")
 		case arg == "-p" || arg == "--port":
@@ -371,6 +385,17 @@ func main() {
 	} else {
 		codexMgr = codex.NewManager(cfg.HomeDir, cfg.WorkspaceDir, customCodexBin)
 		mux.Handle("/api/codex/", codexMgr)
+	}
+
+	// Octomind: one `octomind run --format jsonl` process per turn (sessions resume by name); off with --no-octomind
+	if noOctomind {
+		mux.HandleFunc("/api/octomind/", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"success":false,"disabled":true,"error":"Octomind is turned off in the app"}`))
+		})
+	} else {
+		mux.Handle("/api/octomind/", octomind.NewManager(cfg.HomeDir, cfg.WorkspaceDir, customOctomindBin))
 	}
 
 	// Agent memory: memory files and chat history the agents read (~/.antigem/memory), shared by every agent

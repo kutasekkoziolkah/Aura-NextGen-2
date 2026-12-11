@@ -80,6 +80,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Dictation for Codex chats: the phone's own speech recognizer, in the device's language (Codex has none of its own). */
     val codexVoice = com.example.gemini.data.jarvis.AndroidSpeechTranscriber(application) { java.util.Locale.getDefault().toLanguageTag() }
 
+    /** Octomind: one `octomind run --format jsonl` process per turn on the bridge, sessions resume by name. */
+    val octomindPrefs = com.example.gemini.data.agent.octomind.OctomindPreferences(application)
+    val octomindBackend = com.example.gemini.data.agent.octomind.OctomindChatBackend(application, viewModelScope, store, octomindPrefs)
+
     /** API Key: direct user-supplied keys & endpoints (runs directly from the phone via HTTPS SSE, no bridge needed). */
     val directApiPrefs = com.example.gemini.data.agent.apikey.DirectApiPreferences(application)
     val directApiBackend = com.example.gemini.data.agent.apikey.DirectApiChatBackend(application, viewModelScope, store, directApiPrefs)
@@ -95,6 +99,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val isClaudeActive get() = store.currentConversation.value?.agent == AgentKind.CLAUDE
     private val isOpenCodeActive get() = store.currentConversation.value?.agent == AgentKind.OPENCODE
     private val isCodexActive get() = store.currentConversation.value?.agent == AgentKind.CODEX
+    private val isOctomindActive get() = store.currentConversation.value?.agent == AgentKind.OCTOMIND
     private val isDirectApiActive get() = store.currentConversation.value?.agent == AgentKind.API_KEY
 
     /** Agent used for new chats, picked on the empty chat screen (remembered). */
@@ -115,6 +120,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val isClaudeEnabled get() = AgentKind.CLAUDE in enabledAgents.value
     private val isOpenCodeEnabled get() = AgentKind.OPENCODE in enabledAgents.value
     private val isCodexEnabled get() = AgentKind.CODEX in enabledAgents.value
+    private val isOctomindEnabled get() = AgentKind.OCTOMIND in enabledAgents.value
     private val isDirectApiEnabled get() = AgentKind.API_KEY in enabledAgents.value
 
     /**
@@ -136,6 +142,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (AgentKind.OPENCODE in agents) openCodeBackend.start() else openCodeBackend.stop()
         if (AgentKind.CODEX in agents) codexBackend.start() else codexBackend.stop()
+        if (AgentKind.OCTOMIND in agents) octomindBackend.start() else octomindBackend.stop()
         if (AgentKind.API_KEY in agents) directApiBackend.start() else directApiBackend.stop()
         val cur = store.currentConversation.value
         if (cur == null || cur.agent !in agents) startNewChat()
@@ -170,22 +177,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val noQuotas = MutableStateFlow<List<ModelQuota>>(emptyList())
     private val alwaysFalse = MutableStateFlow(false)
 
+    /**
+     * Picks a flow by the agent owning the chat on screen. [octomind] is optional so callers that do not care can keep
+     * the old five-argument form (OCTOMIND then falls back to the API Key flow); the chat-critical ones pass it.
+     */
     private fun <T> byAgent(
         agy: StateFlow<T>,
         claude: StateFlow<T>,
         openCode: StateFlow<T>,
         codex: StateFlow<T>,
-        apiKey: StateFlow<T>
-    ): StateFlow<T> =
-        combine(store.currentConversation, agy, claude, openCode, combine(codex, apiKey, ::Pair)) { conv, a, c, o, (x, k) ->
+        apiKey: StateFlow<T>,
+        octomind: StateFlow<T>? = null
+    ): StateFlow<T> {
+        val om = octomind ?: apiKey
+        return combine(
+            store.currentConversation, agy, claude, openCode,
+            combine(codex, om, apiKey) { x, oct, k -> Triple(x, oct, k) }
+        ) { conv, a, c, o, (x, oct, k) ->
             when (conv?.agent) {
                 AgentKind.CLAUDE -> c
                 AgentKind.OPENCODE -> o
                 AgentKind.CODEX -> x
+                AgentKind.OCTOMIND -> oct
                 AgentKind.API_KEY -> k
                 else -> a
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, agy.value)
+    }
 
     private val noQueued = MutableStateFlow<List<com.example.gemini.domain.model.QueuedMessage>>(emptyList())
 
@@ -204,6 +222,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun codexNotSupported(action: String) {
         com.example.gemini.ui.components.AppToastHelper.showToast("$action is not available in Codex chats yet", com.example.gemini.ui.components.ChatToastType.INFO)
+    }
+
+    private fun octomindNotSupported(action: String) {
+        com.example.gemini.ui.components.AppToastHelper.showToast("$action is not available in Octomind chats yet", com.example.gemini.ui.components.ChatToastType.INFO)
     }
 
     private fun directApiNotSupported(action: String) {
@@ -262,6 +284,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             when (targetAgent) {
                 AgentKind.CODEX -> codexBackend.setWorkspaceOfNewChat(path)
                 AgentKind.OPENCODE -> openCodeBackend.setWorkspaceOfNewChat(path)
+                AgentKind.OCTOMIND -> octomindBackend.setWorkspaceOfNewChat(path)
                 AgentKind.CLAUDE -> claudeBackend.setWorkspaceOfNewChat(path)
                 AgentKind.API_KEY -> directApiBackend.setWorkspaceOfNewChat(path)
                 AgentKind.AGY -> agyBackend.onProjectChanged(path)
@@ -271,6 +294,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.AGY -> "Expert"
             AgentKind.CODEX -> "Intelligent"
             AgentKind.OPENCODE -> "Aura Free Models"
+            AgentKind.OCTOMIND -> "Octomind"
             AgentKind.API_KEY -> "API Key"
             AgentKind.CLAUDE -> "Deep Mode"
         }
@@ -301,12 +325,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val isConversationsLoading = agyBackend.isConversationsLoading
     val artifacts = agyBackend.artifacts
     val pendingApprovals = agyBackend.pendingApprovals
-    val isStreaming = byAgent(agyBackend.isStreaming, claudeBackend.isStreaming, openCodeBackend.isStreaming, codexBackend.isStreaming, directApiBackend.isStreaming)
-    val availableModels = byAgent(agyBackend.availableModels, claudeBackend.availableModels, openCodeBackend.availableModels, codexBackend.availableModels, directApiBackend.availableModels)
+    val isStreaming = byAgent(agyBackend.isStreaming, claudeBackend.isStreaming, openCodeBackend.isStreaming, codexBackend.isStreaming, directApiBackend.isStreaming, octomind = octomindBackend.isStreaming)
+    val availableModels = byAgent(agyBackend.availableModels, claudeBackend.availableModels, openCodeBackend.availableModels, codexBackend.availableModels, directApiBackend.availableModels, octomind = octomindBackend.availableModels)
     val enabledModelIds = agyBackend.enabledModelIds
     val enabledModels = byAgent(agyBackend.enabledModels, claudeBackend.availableModels, openCodeBackend.availableModels, codexBackend.availableModels, directApiBackend.availableModels)
     val isRefreshingModels = byAgent(agyBackend.isRefreshingModels, claudeBackend.isRefreshingModels, openCodeBackend.isRefreshingModels, codexBackend.isRefreshingModels, directApiRefreshingModels)
-    val selectedModelId = byAgent(agyBackend.selectedModelId, claudeBackend.selectedModelId, openCodeBackend.selectedModelId, codexBackend.selectedModelId, directApiBackend.selectedModelId)
+    val selectedModelId = byAgent(agyBackend.selectedModelId, claudeBackend.selectedModelId, openCodeBackend.selectedModelId, codexBackend.selectedModelId, directApiBackend.selectedModelId, octomind = octomindBackend.selectedModelId)
     val preferredModelName = agyBackend.preferredModelName
     /**
      * Claude's plan limits as the model pill's quota: the 5-hour limit, or the weekly one (the user's choice in the
@@ -353,7 +377,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val quotas = byAgent(agyBackend.quotas, claudeQuotas, noQuotas, codexQuotas, noQuotas)
     val quotaSummary = agyBackend.quotaSummary
-    val isLoadingConversation = byAgent(agyBackend.isLoadingConversation, claudeBackend.isLoadingConversation, openCodeBackend.isLoadingConversation, codexBackend.isLoadingConversation, directApiBackend.isLoadingConversation)
+    val isLoadingConversation = byAgent(agyBackend.isLoadingConversation, claudeBackend.isLoadingConversation, openCodeBackend.isLoadingConversation, codexBackend.isLoadingConversation, directApiBackend.isLoadingConversation, octomind = octomindBackend.isLoadingConversation)
     fun setModelEnabled(modelId: String, isEnabled: Boolean) = agyBackend.setModelEnabled(modelId, isEnabled)
     fun enableAllModels() = agyBackend.enableAllModels()
     val bridgeStatusMessage = agyBackend.bridgeStatusMessage
@@ -431,6 +455,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val codexChats = codexBackend.conversations.value.filter { it.isRunning }
             if (codexChats.isNotEmpty()) add("Codex is working in ${names(codexChats.map { it.title })}")
             else if (codexBackend.isCurrentChatActivelyRunning.value) add("Codex is replying")
+            val octomindChats = octomindBackend.conversations.value.filter { it.isRunning }
+            if (octomindChats.isNotEmpty()) add("Octomind is working in ${names(octomindChats.map { it.title })}")
+            else if (octomindBackend.isCurrentChatActivelyRunning.value) add("Octomind is replying")
             if (directApiBackend.isStreaming.value) add("API Key model is replying")
             if (tasks) add("A Jarvis task is running")
             if (jarvis) add(
@@ -442,7 +469,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.combine(voiceCallActive) { reasons, call -> if (call) listOf("A voice call with Antigravity is on") + reasons else reasons }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val isCurrentChatActivelyRunning = byAgent(agyBackend.isCurrentChatActivelyRunning, claudeBackend.isCurrentChatActivelyRunning, openCodeBackend.isCurrentChatActivelyRunning, codexBackend.isCurrentChatActivelyRunning, directApiBackend.isStreaming)
+    val isCurrentChatActivelyRunning = byAgent(agyBackend.isCurrentChatActivelyRunning, claudeBackend.isCurrentChatActivelyRunning, openCodeBackend.isCurrentChatActivelyRunning, codexBackend.isCurrentChatActivelyRunning, directApiBackend.isStreaming, octomind = octomindBackend.isCurrentChatActivelyRunning)
     val isCurrentChatBackgroundActive = byAgent(agyBackend.isCurrentChatBackgroundActive, alwaysFalse, alwaysFalse, alwaysFalse, alwaysFalse)
     val connectionState = agyBackend.connectionState
     fun refreshActiveInstances() = agyBackend.refreshActiveInstances()
@@ -453,6 +480,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (isClaudeActive) claudeBackend.retryConnections()
         if (isOpenCodeEnabled) openCodeBackend.retryConnections()
         if (isCodexEnabled) codexBackend.retryConnections()
+        if (isOctomindEnabled) octomindBackend.retryConnections()
         if (isDirectApiEnabled) directApiBackend.retryConnections()
     }
     fun onAppForegrounded() {
@@ -464,6 +492,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (isOpenCodeEnabled) openCodeBackend.onAppForegrounded()
         if (isCodexEnabled) codexBackend.onAppForegrounded()
+        if (isOctomindEnabled) octomindBackend.onAppForegrounded()
         if (isDirectApiEnabled) directApiBackend.onAppForegrounded()
     }
     fun onAppBackgrounded() {
@@ -471,6 +500,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (isClaudeEnabled) claudeBackend.onAppBackgrounded()
         if (isOpenCodeEnabled) openCodeBackend.onAppBackgrounded()
         if (isCodexEnabled) codexBackend.onAppBackgrounded()
+        if (isOctomindEnabled) octomindBackend.onAppBackgrounded()
         if (isDirectApiEnabled) directApiBackend.onAppBackgrounded()
     }
     fun onProjectChanged(projectPath: String) = agyBackend.onProjectChanged(projectPath)
@@ -483,6 +513,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** New chat with [agent] (e.g. `/clear` in a Claude chat), without changing the new-chat default. */
     fun startNewChat(agent: AgentKind) {
         flushMemoryWait()
+        if (agent != AgentKind.OCTOMIND) octomindBackend.detach()
         // Fresh chat must start with a clean project context slate so old chats never leak in.
         com.example.gemini.data.live.AuraAgentEventBus.clearActiveProject()
         when (agent) {
@@ -502,7 +533,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 agyBackend.detach()
                 claudeBackend.detach()
                 openCodeBackend.detach()
+                octomindBackend.detach()
                 codexBackend.startNewChat()
+            }
+            AgentKind.OCTOMIND -> {
+                agyBackend.detach()
+                claudeBackend.detach()
+                openCodeBackend.detach()
+                codexBackend.detach()
+                octomindBackend.startNewChat()
             }
             AgentKind.API_KEY -> {
                 agyBackend.detach()
@@ -521,6 +560,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun selectConversation(id: String) {
         flushMemoryWait()
+        if (agentOf(id) != AgentKind.OCTOMIND) octomindBackend.detach()
         com.example.gemini.data.live.AuraAgentEventBus.clearActiveProjectIfDifferentSession(id)
         if (com.example.gemini.data.live.VoiceSessionStore.hasSession(id)) {
             com.example.gemini.data.live.AuraAgentEventBus.clearActiveProject()
@@ -540,6 +580,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 agyBackend.detach()
                 openCodeBackend.detach()
                 codexBackend.detach()
+                octomindBackend.detach()
                 claudeBackend.selectConversation(id)
             }
             AgentKind.OPENCODE -> {
@@ -552,7 +593,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 agyBackend.detach()
                 claudeBackend.detach()
                 openCodeBackend.detach()
+                octomindBackend.detach()
                 codexBackend.selectConversation(id)
+            }
+            AgentKind.OCTOMIND -> {
+                agyBackend.detach()
+                claudeBackend.detach()
+                openCodeBackend.detach()
+                codexBackend.detach()
+                octomindBackend.selectConversation(id)
             }
             AgentKind.API_KEY -> {
                 agyBackend.detach()
@@ -578,6 +627,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.CLAUDE -> claudeBackend.deleteConversation(id)
             AgentKind.OPENCODE -> openCodeBackend.deleteConversation(id)
             AgentKind.CODEX -> codexBackend.deleteConversation(id)
+            AgentKind.OCTOMIND -> octomindBackend.deleteConversation(id)
             AgentKind.API_KEY -> directApiBackend.deleteConversation(id)
             AgentKind.AGY -> agyBackend.deleteConversation(id)
         }
@@ -594,7 +644,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             agyBackend.detach()
             claudeBackend.detach()
             openCodeBackend.detach()
+            octomindBackend.detach()
             codexBackend.forkConversation(id)
+        } else if (agentOf(id) == AgentKind.OCTOMIND) {
+            agyBackend.detach()
+            claudeBackend.detach()
+            openCodeBackend.detach()
+            codexBackend.detach()
+            octomindBackend.forkConversation(id)
         } else if (agentOf(id) == AgentKind.OPENCODE) {
             agyBackend.detach()
             claudeBackend.detach()
@@ -616,6 +673,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         isClaudeActive -> claudeBackend.selectModel(modelId)
         isOpenCodeActive -> openCodeBackend.selectModel(modelId)
         isCodexActive -> codexBackend.selectModel(modelId)
+        isOctomindActive -> octomindBackend.selectModel(modelId)
         isDirectApiActive -> directApiBackend.selectModel(modelId)
         else -> agyBackend.selectModel(modelId)
     }
@@ -696,6 +754,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             isClaudeActive -> claudeBackend.sendMessage(prompt)
             isOpenCodeActive -> openCodeBackend.sendMessage(prompt)
             isCodexActive -> codexBackend.sendMessage(prompt)
+            isOctomindActive -> octomindBackend.sendMessage(prompt)
             isDirectApiActive -> directApiBackend.sendMessage(prompt)
             else -> agyBackend.sendMessage(prompt)
         }
@@ -765,6 +824,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         isClaudeActive -> claudeBackend.regenerate(messageId)
         isOpenCodeActive -> openCodeBackend.regenerate(messageId)
         isCodexActive -> codexBackend.regenerate(messageId)
+        isOctomindActive -> octomindNotSupported("Regenerating a message")
         isDirectApiActive -> directApiBackend.regenerate(messageId)
         else -> agyBackend.retryMessage(messageId)
     }
@@ -775,6 +835,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (isCodexActive) {
             codexNotSupported("Editing a sent message")
+            return null
+        }
+        if (isOctomindActive) {
+            octomindNotSupported("Editing a sent message")
             return null
         }
         if (isOpenCodeActive) {
@@ -817,11 +881,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Sidebar export / share of an API Key chat that is not open. */
     suspend fun loadDirectApiMessages(conversationId: String): List<ChatMessage> = directApiBackend.loadMessages(conversationId)
 
+    /** Sidebar export / share of an Octomind chat that is not open. */
+    suspend fun loadOctomindMessages(conversationId: String): List<ChatMessage> = octomindBackend.loadMessages(conversationId)
+
     fun renameConversation(id: String, title: String) {
         when (agentOf(id)) {
             AgentKind.CLAUDE -> claudeBackend.renameConversation(id, title)
             AgentKind.OPENCODE -> openCodeBackend.renameConversation(id, title)
             AgentKind.CODEX -> codexBackend.renameConversation(id, title)
+            AgentKind.OCTOMIND -> octomindBackend.renameConversation(id, title)
             AgentKind.API_KEY -> directApiBackend.renameConversation(id, title)
             AgentKind.AGY -> agyBackend.renameConversation(id, title)
         }
@@ -833,6 +901,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.CLAUDE -> claudeBackend.setArchived(id, archived)
             AgentKind.OPENCODE -> openCodeBackend.setArchived(id, archived)
             AgentKind.CODEX -> codexBackend.setArchived(id, archived)
+            AgentKind.OCTOMIND -> octomindBackend.setArchived(id, archived)
             AgentKind.API_KEY -> directApiBackend.setArchived(id, archived)
             AgentKind.AGY -> agyBackend.setArchived(id, archived)
         }
@@ -848,6 +917,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             isClaudeActive -> claudeBackend.stopStreaming()
             isOpenCodeActive -> openCodeBackend.stopStreaming()
             isCodexActive -> codexBackend.stopStreaming()
+            isOctomindActive -> octomindBackend.stopStreaming()
             isDirectApiActive -> directApiBackend.stopStreaming()
             else -> agyBackend.stopStreaming()
         }
@@ -866,6 +936,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch { codexBackend.refreshRateLimits() }
         } else if (isOpenCodeActive) {
             openCodeBackend.refreshModels()
+        } else if (isOctomindActive) {
+            octomindBackend.refreshModelsAsync()
         } else if (isClaudeActive) {
             claudeBackend.refreshInfo(force)
             agyBackend.refreshQuotas(force, showToastFeedback = false)
@@ -950,10 +1022,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _conversations = store.conversations
     /** Every conversation of the enabled agents, Jarvis' own chats, and persisted voice sessions included. */
     val allConversations: StateFlow<List<Conversation>> = combine(
-        combine(_conversations, claudeBackend.conversations, openCodeBackend.conversations, codexBackend.conversations, combine(directApiBackend.conversations, enabledAgents, ::Pair)) { agy, claude, openCode, codex, (directApi, enabled) ->
+        combine(_conversations, claudeBackend.conversations, openCodeBackend.conversations, codexBackend.conversations,
+            combine(directApiBackend.conversations, octomindBackend.conversations, enabledAgents) { directApi, octomind, enabled -> Triple(directApi, octomind, enabled) }
+        ) { agy, claude, openCode, codex, (directApi, octomind, enabled) ->
             // a disabled agent's chats stay on disk but are not listed
             ((if (AgentKind.AGY in enabled) agy else emptyList()) + (if (AgentKind.CLAUDE in enabled) claude else emptyList()) +
                 (if (AgentKind.OPENCODE in enabled) openCode else emptyList()) + (if (AgentKind.CODEX in enabled) codex else emptyList()) +
+                (if (AgentKind.OCTOMIND in enabled) octomind else emptyList()) +
                 (if (AgentKind.API_KEY in enabled) directApi else emptyList()))
         },
         com.example.gemini.data.live.VoiceSessionStore.conversations
@@ -1011,7 +1086,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Antigravity's chat state (shared store); Claude Code keeps its own, see [messages]. */
     private val _messages = store.messages
     /** Messages of the chat on screen, from the agent that owns it. */
-    val messages: StateFlow<List<ChatMessage>> = byAgent(_messages, claudeBackend.messages, openCodeBackend.messages, codexBackend.messages, directApiBackend.messages)
+    val messages: StateFlow<List<ChatMessage>> = byAgent(_messages, claudeBackend.messages, openCodeBackend.messages, codexBackend.messages, directApiBackend.messages, octomind = octomindBackend.messages)
 
     private val _thinkingPreference = MutableStateFlow(com.example.gemini.domain.model.ThinkingPreference())
     val thinkingPreference: StateFlow<com.example.gemini.domain.model.ThinkingPreference> = _thinkingPreference.asStateFlow()
@@ -1658,7 +1733,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val _conversationError = store.conversationError
-    val conversationError: StateFlow<String?> = byAgent(_conversationError, claudeBackend.conversationError, openCodeBackend.conversationError, codexBackend.conversationError, directApiBackend.conversationError)
+    val conversationError: StateFlow<String?> = byAgent(_conversationError, claudeBackend.conversationError, openCodeBackend.conversationError, codexBackend.conversationError, directApiBackend.conversationError, octomind = octomindBackend.conversationError)
 
 
     private val _conversationDrafts = mutableMapOf<String, androidx.compose.ui.text.input.TextFieldValue>()
@@ -1685,9 +1760,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (isClaudeEnabled) claudeBackend.start()
         if (isOpenCodeEnabled) openCodeBackend.start()
         if (isCodexEnabled) codexBackend.start()
+        if (isOctomindEnabled) octomindBackend.start()
         if (isDirectApiEnabled) directApiBackend.start()
         // the first chat follows the new-chat agent (Antigravity's own start-up chat only fills in when it is AGY)
-        if ((isClaudeEnabled || isOpenCodeEnabled || isCodexEnabled || isDirectApiEnabled) && (newChatAgent.value != AgentKind.AGY || AgentKind.AGY !in enabledAgents.value)) startNewChat()
+        if ((isClaudeEnabled || isOpenCodeEnabled || isCodexEnabled || isOctomindEnabled || isDirectApiEnabled) && (newChatAgent.value != AgentKind.AGY || AgentKind.AGY !in enabledAgents.value)) startNewChat()
         claudeAccount.onAccountChanged = {
             claudeBackend.resetAccountCaches()
             viewModelScope.launch { claudeBackend.refreshSessions() }
@@ -1709,6 +1785,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             systemConnectionState.map { it.isBridgeOnline }.distinctUntilChanged().collect { online ->
                 if (isOpenCodeEnabled && online && wasOnline == false) openCodeBackend.retryConnections()
                 if (isCodexEnabled && online && wasOnline == false) codexBackend.retryConnections()
+                if (isOctomindEnabled && online && wasOnline == false) octomindBackend.retryConnections()
                 if (isClaudeEnabled) {
                     if (online && wasOnline == false) {
                         claudeAccount.refreshStatus()

@@ -81,6 +81,7 @@ class AgentPreferences(context: Context) {
                 if (AgentKind.AGY !in enabled) append(" --no-hub")
                 if (AgentKind.OPENCODE !in enabled) append(" --no-opencode")
                 if (AgentKind.CODEX !in enabled) append(" --no-codex")
+                if (AgentKind.OCTOMIND !in enabled) append(" --no-octomind")
             }
         }
     }
